@@ -13,6 +13,13 @@
 #include <windows.h>
 
 #include <iomanip>
+#include <iterator>
+#include <stdexcept>
+#include <set>
+#include <cctype>
+#include <string_view>
+// Підключення заголовку
+#include "csv_parser/csv_parser.h"
 
 // Максимальні розміри даних
 const int MAX_TASKS = 1000, MAX_TASK_LENGTH = 500, MAX_VARIANTS = 100, MAX_TASKS_PER_VARIANT = 50;
@@ -22,48 +29,111 @@ char tasks[MAX_TASKS][MAX_TASK_LENGTH];
 int variants[MAX_VARIANTS][MAX_TASKS_PER_VARIANT];
 // Кількість завдань, зчитаних із файлу
 int taskCount = 0;
+bool hasValidNumber = false;
+bool invalidData = false;
 // Функція для завантаження завдань із файлу
+
 bool loadTasks(const char* filename,char tasks[][MAX_TASK_LENGTH],int& taskCount) {
-    // Відкриваємо файл для читання та перевіряємо його відкриття
-    std::ifstream file(filename);
+    std::ifstream file(filename, std::ios::binary);
     if (!file.is_open()) {
-        std::cerr << "ERROR: Помилка відкриття файлу: "<< filename << '\n';
+        std::cerr << "ERROR: Не вдалося відкрити файл.\n";
         return false;
     }
-    // Кількість завдань у файлі та рядок для зчитування
-    taskCount = 0;
-    std::string line;
-    // Читання рядків у масив
-    while (std::getline(file, line)) {
-        // Пропускаємо порожні рядки
-        if (line.find_first_not_of(" \t\r") == std::string::npos) {
-            continue;
-        }
-        // Перевіряємо кількість завдань, довжину тексту
-        if (taskCount >= MAX_TASKS) {
-            std::cerr << "ERROR: Перевищено максимальну кількість завдань.\n";
-            return false;
-        }
-        if (line.length() >= MAX_TASK_LENGTH) {
-            std::cerr << "ERROR: Занадто довгий текст завдання.\n";
-            return false;
-        }
-        // Копіюємо текст у масив
-        std::strcpy(tasks[taskCount], line.c_str());
-        taskCount++;
-    }
+    std::string data((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
     if (file.bad()) {
         std::cerr << "ERROR: Помилка читання файлу.\n";
         return false;
     }
-    if (taskCount == 0) {
-        std::cerr << "ERROR: Файл не містить завдань.\n";
+    taskCount = 0;
+    bool invalidData = false;
+    std::set<unsigned long long> usedNumbers;
+    std::size_t currentRow = 0;
+    int fieldCount = 0;
+    unsigned long long currentNumber = 0;
+    std::string currentTask;
+    auto finishRow = [&]() {
+        if (fieldCount != 2 ||currentTask.empty() ||taskCount >= MAX_TASKS ||!usedNumbers.insert(currentNumber).second) {
+            invalidData = true;
+            return;
+        }
+        std::memcpy(tasks[taskCount],currentTask.data(),currentTask.size());
+        tasks[taskCount][currentTask.size()] = '\0';
+        ++taskCount;
+    };
+    Csv::Parser parser;
+    try {
+        parser.parse(data,[&](std::size_t row,std::size_t column,std::string_view value,Csv::CellTypeHint /*hint*/) {
+            if (invalidData) return;
+            if (row != currentRow) {
+                finishRow();
+                if (invalidData) return;
+                currentRow = row;
+                fieldCount = 0;
+                currentNumber = 0;
+                currentTask.clear();
+            }
+
+            if (column > 1) {
+                invalidData = true;
+                return;
+            }
+
+            ++fieldCount;
+
+            if (column == 0) {
+                if (value.empty()) {
+                    invalidData = true;
+                    return;
+                }
+                for (char ch : value) {
+                    if (!std::isdigit(static_cast<unsigned char>(ch))) {
+                        invalidData = true;
+                         return;
+                    }
+                }
+                try {
+                    currentNumber =std::stoull(std::string(value));
+                }
+                catch (const std::exception&) {
+                    invalidData = true;
+                    return;
+                }
+                if (currentNumber == 0) {
+                    invalidData = true;
+                }
+            }
+            else if (column == 1) {
+                if (value.empty() ||value.size() >= MAX_TASK_LENGTH) {
+                    invalidData = true;
+                    return;
+                }
+                currentTask.assign(value.data(), value.size());
+            }
+        }
+    );
+    }
+    catch (const std::exception& ex) {
+        std::cerr << "ERROR: Помилка CSV: "
+                  << ex.what() << '\n';
         return false;
     }
-    std::cout << "Повідомлення: Завантажено завдань: "<< taskCount << "\n\n";
+
+    if (!invalidData && fieldCount > 0) {
+        finishRow();
+    }
+
+    if (invalidData || taskCount == 0) {
+        taskCount = 0;
+        std::cerr << "ERROR: Некоректний банк завдань.\n";
+        return false;
+    }
+
+    std::cout << "Повідомлення: Завантажено завдань: "
+              << taskCount << "\n\n";
+
     return true;
 }
-// Функція для цілого числа з консолі
+
 int readPositiveInteger(const char* prompt, int minValue, int maxValue) {
     int value;
 
