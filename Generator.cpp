@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <limits>
 #include <cstdlib>
+#include <utility>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -172,6 +173,33 @@ bool printParameters(int variantCount, int tasksPerVariant, int taskCount) {
         return false;
     }
 }
+
+bool selectUnique(int N, int K, int result[], std::mt19937& rng)
+{
+    // Перевірка вхідних даних
+    if (N < 1 || N > 1000 || K < 1 || K > N || result == nullptr)
+        return false;
+
+    int indices[1000];
+
+    // Заповнення масиву доступними індексами
+    for (int i = 0; i < N; ++i)
+        indices[i] = i;
+
+    // Часткове перемішування Фішера — Єйтса
+    for (int i = 0; i < K; ++i)
+    {
+        std::uniform_int_distribution<int> dist(i, N - 1);
+        int j = dist(rng);
+
+        std::swap(indices[i], indices[j]);
+
+        result[i] = indices[i];
+    }
+
+    return true;
+}
+
 // Функція для генерації варіантів
 bool generateVariants(int variants[][MAX_TASKS_PER_VARIANT],int taskStats[][2],int variantCount,int tasksPerVariant,int taskCount) {
     if (taskCount < tasksPerVariant) {
@@ -188,13 +216,10 @@ bool generateVariants(int variants[][MAX_TASKS_PER_VARIANT],int taskStats[][2],i
     std::random_device rand;
     std::mt19937 generator(rand());
     for (int i = 0; i < variantCount; i++) {
-    // Створюємо масив індексів усіх завдань
-    for (int j = 0; j < taskCount; j++) {
-        indexes[j] = j;
+    // Випадковий вибір індексів без повторень
+    if (!selectUnique(taskCount, taskCount, indexes, generator)) {
+        return false;
     }
-    // Перемішуємо індекси завдань
-    std::shuffle(indexes, indexes + taskCount, generator);
-
     // Розміщуємо найменш використані завдання першими
     std::stable_sort(indexes, indexes + taskCount,[&](int a, int b) {return taskStats[a][1] < taskStats[b][1];});
     // Формуємо варіант і оновлюємо статистику
