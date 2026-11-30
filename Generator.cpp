@@ -223,6 +223,9 @@ bool generateVariants(int variants[][MAX_TASKS_PER_VARIANT],int taskStats[][2],i
     if (!selectUnique(taskCount, taskCount, indexes, generator)) {
         return false;
     }
+
+    // Відновлення випадкового порядку вибраних індексів
+    std::shuffle(indexes, indexes + taskCount, generator);
     // Розміщуємо найменш використані завдання першими
     std::stable_sort(indexes, indexes + taskCount,[&](int a, int b) {return taskStats[a][1] < taskStats[b][1];});
     // Формуємо варіант і оновлюємо статистику
