@@ -180,21 +180,24 @@ bool selectUnique(int N, int K, int result[], std::mt19937& rng)
     if (N < 1 || N > 1000 || K < 1 || K > N || result == nullptr)
         return false;
 
-    int indices[1000];
+    // Масив для позначення вибраних елементів
+    bool selected[1000] = {};
 
-    // Заповнення масиву доступними індексами
-    for (int i = 0; i < N; ++i)
-        indices[i] = i;
+    int count = 0;
 
-    // Часткове перемішування Фішера — Єйтса
-    for (int i = 0; i < K; ++i)
+    for (int j = N - K; j < N; ++j)
     {
-        std::uniform_int_distribution<int> dist(i, N - 1);
-        int j = dist(rng);
+        // Генерація випадкового індексу
+        std::uniform_int_distribution<int> dist(0, j);
+        int index = dist(rng);
 
-        std::swap(indices[i], indices[j]);
+        // Якщо індекс уже вибраний, використовуємо j
+        if (selected[index])
+            index = j;
 
-        result[i] = indices[i];
+        // Позначення та збереження вибраного індексу
+        selected[index] = true;
+        result[count++] = index;
     }
 
     return true;
